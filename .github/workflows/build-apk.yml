@@ -8,62 +8,94 @@ on:
       - '*.gradle'
       - '.github/workflows/build-apk.yml'
 
+permissions:
+  contents: write
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout source
+        uses: actions/checkout@v4
 
-      - uses: actions/setup-java@v4
+      - name: Set up Java
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
-      - uses: gradle/actions/setup-gradle@v4
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
 
       - name: Check lesson file
-        run: test -f app/src/main/assets/index.html
+        run: test -s app/src/main/assets/index.html
 
-      - name: Prepare release signing key
-        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' }}
+      - name: Prepare signing key
+        id: signing
         env:
           KEYSTORE_BASE64: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 }}
           KEY_ALIAS: ${{ secrets.STUDYSPACE_KEY_ALIAS }}
           STORE_PASSWORD: ${{ secrets.STUDYSPACE_STORE_PASSWORD }}
           KEY_PASSWORD: ${{ secrets.STUDYSPACE_KEY_PASSWORD }}
+        shell: bash
         run: |
-          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/studyspace-release.jks"
-          echo "STUDYSPACE_STORE_FILE=$RUNNER_TEMP/studyspace-release.jks" >> "$GITHUB_ENV"
-          echo "STUDYSPACE_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
-          echo "STUDYSPACE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
-          echo "STUDYSPACE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+          if [[ -n "$KEYSTORE_BASE64" && -n "$KEY_ALIAS" && -n "$STORE_PASSWORD" && -n "$KEY_PASSWORD" ]]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/studyspace-release.jks"
+            test -s "$RUNNER_TEMP/studyspace-release.jks"
+            echo "STUDYSPACE_STORE_FILE=$RUNNER_TEMP/studyspace-release.jks" >> "$GITHUB_ENV"
+            echo "STUDYSPACE_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "STUDYSPACE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+            echo "STUDYSPACE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+            echo "Release signing key is configured."
+          else
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "Signing secrets are incomplete; building a debug APK only."
+          fi
 
       - name: Build signed release APK
-        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' && secrets.STUDYSPACE_KEY_ALIAS != '' && secrets.STUDYSPACE_STORE_PASSWORD != '' && secrets.STUDYSPACE_KEY_PASSWORD != '' }}
+        if: steps.signing.outputs.configured == 'true'
         run: |
           gradle --no-daemon assembleRelease
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/StudySpace.apk
+          mkdir -p output
+          cp app/build/outputs/apk/release/app-release.apk output/StudySpace.apk
 
-      - name: Build debug APK (until signing key is configured)
-        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 == '' || secrets.STUDYSPACE_KEY_ALIAS == '' || secrets.STUDYSPACE_STORE_PASSWORD == '' || secrets.STUDYSPACE_KEY_PASSWORD == '' }}
+      - name: Build debug APK
+        if: steps.signing.outputs.configured != 'true'
         run: |
           gradle --no-daemon assembleDebug
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/StudySpace.apk
+          mkdir -p output
+          cp app/build/outputs/apk/debug/app-debug.apk output/StudySpace-debug.apk
 
-      - name: Upload signed release APK
-        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' && secrets.STUDYSPACE_KEY_ALIAS != '' && secrets.STUDYSPACE_STORE_PASSWORD != '' && secrets.STUDYSPACE_KEY_PASSWORD != '' }}
+      - name: Upload signed APK artifact
+        if: steps.signing.outputs.configured == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: StudySpace
-          path: app/build/outputs/apk/release/StudySpace.apk
+          path: output/StudySpace.apk
           if-no-files-found: error
+          retention-days: 30
 
-      - name: Upload debug APK
-        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 == '' || secrets.STUDYSPACE_KEY_ALIAS == '' || secrets.STUDYSPACE_STORE_PASSWORD == '' || secrets.STUDYSPACE_KEY_PASSWORD == '' }}
+      - name: Publish or update StudySpace GitHub Release
+        if: steps.signing.outputs.configured == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v2.4.0
+          name: StudySpace v2.4.0
+          target_commitish: ${{ github.sha }}
+          files: output/StudySpace.apk
+          overwrite_files: true
+          generate_release_notes: true
+          draft: false
+          prerelease: false
+
+      - name: Upload debug APK artifact
+        if: steps.signing.outputs.configured != 'true'
         uses: actions/upload-artifact@v4
         with:
           name: StudySpace-debug
-          path: app/build/outputs/apk/debug/StudySpace.apk
+          path: output/StudySpace-debug.apk
           if-no-files-found: error
+          retention-days: 7
