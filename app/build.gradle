@@ -13,4 +13,25 @@ android {
         versionCode 20400
         versionName '2.4.0'
     }
+
+    signingConfigs {
+        release {
+            def storePath = System.getenv("STUDYSPACE_STORE_FILE")
+            if (storePath != null && !storePath.isEmpty()) {
+                storeFile file(storePath)
+                storePassword System.getenv("STUDYSPACE_STORE_PASSWORD")
+                keyAlias System.getenv("STUDYSPACE_KEY_ALIAS")
+                keyPassword System.getenv("STUDYSPACE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("STUDYSPACE_STORE_FILE") != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
 }
