@@ -13,21 +13,57 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
+
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+
       - name: Check lesson file
         run: test -f app/src/main/assets/index.html
-      - name: Build StudySpace APK
+
+      - name: Prepare release signing key
+        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' }}
+        env:
+          KEYSTORE_BASE64: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.STUDYSPACE_KEY_ALIAS }}
+          STORE_PASSWORD: ${{ secrets.STUDYSPACE_STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.STUDYSPACE_KEY_PASSWORD }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/studyspace-release.jks"
+          echo "STUDYSPACE_STORE_FILE=$RUNNER_TEMP/studyspace-release.jks" >> "$GITHUB_ENV"
+          echo "STUDYSPACE_STORE_PASSWORD=$STORE_PASSWORD" >> "$GITHUB_ENV"
+          echo "STUDYSPACE_KEY_ALIAS=$KEY_ALIAS" >> "$GITHUB_ENV"
+          echo "STUDYSPACE_KEY_PASSWORD=$KEY_PASSWORD" >> "$GITHUB_ENV"
+
+      - name: Build signed release APK
+        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' && secrets.STUDYSPACE_KEY_ALIAS != '' && secrets.STUDYSPACE_STORE_PASSWORD != '' && secrets.STUDYSPACE_KEY_PASSWORD != '' }}
+        run: |
+          gradle --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release/StudySpace.apk
+
+      - name: Build debug APK (until signing key is configured)
+        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 == '' || secrets.STUDYSPACE_KEY_ALIAS == '' || secrets.STUDYSPACE_STORE_PASSWORD == '' || secrets.STUDYSPACE_KEY_PASSWORD == '' }}
         run: |
           gradle --no-daemon assembleDebug
           cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/StudySpace.apk
-      - uses: actions/upload-artifact@v4
+
+      - name: Upload signed release APK
+        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 != '' && secrets.STUDYSPACE_KEY_ALIAS != '' && secrets.STUDYSPACE_STORE_PASSWORD != '' && secrets.STUDYSPACE_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
         with:
           name: StudySpace
+          path: app/build/outputs/apk/release/StudySpace.apk
+          if-no-files-found: error
+
+      - name: Upload debug APK
+        if: ${{ secrets.STUDYSPACE_KEYSTORE_BASE64 == '' || secrets.STUDYSPACE_KEY_ALIAS == '' || secrets.STUDYSPACE_STORE_PASSWORD == '' || secrets.STUDYSPACE_KEY_PASSWORD == '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: StudySpace-debug
           path: app/build/outputs/apk/debug/StudySpace.apk
           if-no-files-found: error
