@@ -998,3 +998,31 @@ document.querySelectorAll('#intro .dots button').forEach(b=>{const on=b.dataset.
 mus.onclick=()=>{S.sound=!S.sound;save();mus.classList.toggle('off',!S.sound);if(S.sound)sfx.tap()};
 let entering=false;
 function enter(to){
+ if(entering)return;
+ entering=true;
+ const i=$('#intro'),app=$('#app'),nav=$('#nav'),reduced=window.matchMedia('(prefers-reduced-motion: reduce)').matches||!S.anim;
+ $('#enter').disabled=true;
+ i.classList.add('launching');
+ sfx.enter();
+ V=to||'home';
+ render(1);
+ movePill(true);
+ i.classList.add('out');
+ const reveal=()=>{
+   app.classList.add('on');
+   nav.style.display='block';
+   movePill(true);
+ };
+ if(reduced){reveal();i.style.display='none'}
+ else{
+   setTimeout(reveal,130);
+   setTimeout(()=>{i.style.display='none'},1120);
+ }
+}
+$('#enter').onclick=()=>enter();
+function titleFx(){$('.ttl').innerHTML=[...'StudySpace'].map((c,i)=>`<span style="animation-delay:${.25+i*.05}s">${c}</span>`).join('')}
+function sparkles(){const s=$('#intro');for(let i=0;i<14;i++){const e=document.createElement('i');e.className='sp';e.textContent=i%2?'✦':'✧';e.style.cssText=`left:${Math.random()*96}%;top:${Math.random()*90}%;font-size:${8+Math.random()*14}px;animation-delay:${-Math.random()*3}s`;s.appendChild(e)}}
+function introReplay(){const i=$('#intro');entering=false;$('#enter').disabled=false;i.style.display='flex';titleFx();requestAnimationFrame(()=>requestAnimationFrame(()=>{i.classList.remove('out');$('#app').classList.remove('on');$('#nav').style.display='none';scrollTo(0,0)}))}
+titleFx();sparkles();
+prefs();theme(S.theme);syncRingContrast(document);
+</script></body></html>
