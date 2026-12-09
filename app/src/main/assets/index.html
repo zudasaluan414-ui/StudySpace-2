@@ -30,7 +30,7 @@ button{font:inherit;color:inherit;cursor:pointer;border:0;background:none}
 .hero{display:flex;align-items:center;gap:8px;padding:18px;position:relative;overflow:hidden}
 .hero h2{margin:0 0 6px;font:700 24px/1.1 Fredoka,sans-serif}.hero p{margin:0 0 14px;color:var(--mu);font-weight:700}
 .hero>div:first-child{flex:1;min-width:0}.hero .btn{padding:10px 16px;font-size:14px}.ring{position:relative;width:118px;height:118px;flex:none;margin-left:auto}.hero .ring b{font-size:28px}.ring svg{width:100%;height:100%;transform:rotate(-90deg)}
-.ring i{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-style:normal;font-weight:800;line-height:1.1}.ring b{font:700 32px Fredoka,sans-serif}
+.ring i{position:absolute;inset:0;display:grid;place-content:center;text-align:center;font-style:normal;font-weight:800;line-height:1.1}.ring b{font:700 32px Fredoka,sans-serif}\n/* Text contrast follows the actual liquid fill, not the app theme. */\n.ring[data-liquid-tone="dark"] i,.ring[data-liquid-tone="dark"] i b{color:#fff;text-shadow:0 1px 3px #0008}\n.ring[data-liquid-tone="light"] i,.ring[data-liquid-tone="light"] i b{color:#21143b;text-shadow:0 1px 2px #fff8}
 .btn{white-space:nowrap;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:46px;padding:10px 20px;border-radius:99px;font-weight:800;color:#fff;background:linear-gradient(135deg,var(--a2),var(--a));box-shadow:0 8px 18px color-mix(in srgb,var(--a) 35%,transparent);transition:transform .15s}
 .btn.soft{background:#ffffffd9;color:var(--al);box-shadow:inset 0 0 0 1.5px var(--a3)}.btn.sm{min-height:36px;padding:6px 14px;font-size:13px}.btn.block{width:100%}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin:12px 0}
@@ -936,7 +936,18 @@ function set(){const th=[['purple','Purple','#7c3aed','#4c1d95'],['blue','Blue',
 /* ---------- events ---------- */
 function prefs(){const h=document.documentElement;h.dataset.mode=S.appearance;h.dataset.font=S.font;h.dataset.anim=S.anim?'on':'off';const m=$('#mus');m&&m.classList.toggle('off',!S.sound)}
 function theme(t){if(!t)return;S.theme=t;const h=document.documentElement;h.classList.add('theme-changing');h.dataset.theme=t;document.querySelectorAll('[data-theme]').forEach(b=>{if(b.tagName==='BUTTON'){const on=b.dataset.theme===t;b.classList.toggle('on',on);b.setAttribute('aria-pressed',String(on))}});save();clearTimeout(theme._timer);theme._timer=setTimeout(()=>h.classList.remove('theme-changing'),700)}
-function syncRingContrast(root=document){root.querySelectorAll('#app .ring').forEach(r=>{const darkBox=!!r.closest('.hero')||document.documentElement.dataset.mode==='dark';r.dataset.ringSurface=darkBox?'dark':'light'});}
+function syncRingContrast(root=document){
+ const rings=root.querySelectorAll?root.querySelectorAll('#app .ring'):[];
+ const cv=syncRingContrast.canvas||(syncRingContrast.canvas=document.createElement('canvas'));
+ const ctx=cv.getContext('2d',{willReadFrequently:true});
+ const rgb=value=>{ctx.fillStyle='#000';ctx.fillStyle=value||'#000';const m=ctx.fillStyle.match(/\\d+/g);return m?m.slice(0,3).map(Number):[0,0,0]};
+ const lum=value=>{const c=rgb(value).map(v=>{v/=255;return v<=.04045?v/12.92:((v+.055)/1.055)**2.4});return .2126*c[0]+.7152*c[1]+.0722*c[2]};
+ rings.forEach(r=>{
+  const cs=getComputedStyle(r),a=lum(cs.getPropertyValue('--lq1')),b=lum(cs.getPropertyValue('--lq2'));
+  const liquidLum=(a+b)/2;
+  r.dataset.liquidTone=liquidLum>=.42?'light':'dark';
+ });
+}
 
 const ringContrastObserver=new MutationObserver(()=>syncRingContrast(document));
 ringContrastObserver.observe(document.getElementById('app'),{childList:true,subtree:true});
